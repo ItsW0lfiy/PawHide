@@ -6,6 +6,7 @@ use crate::{
 };
 use anyhow::{Context, Result, bail, ensure};
 use std::{
+    cell::RefCell,
     ffi::c_void,
     mem::size_of,
     ptr,
@@ -16,16 +17,18 @@ use std::{
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
     Graphics::Gdi::{
-        BI_RGB, BITMAPINFO, BLACK_BRUSH, BeginPaint, DIB_RGB_COLORS, EndPaint, EnumDisplayMonitors,
-        FillRect, GetMonitorInfoW, GetStockObject, HDC, HMONITOR, InvalidateRect, MONITORINFOEXW,
-        PAINTSTRUCT, SRCCOPY, StretchDIBits,
+        BI_RGB, BITMAPINFO, BLACK_BRUSH, BeginPaint, BitBlt, CreateCompatibleBitmap,
+        CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, EndPaint, EnumDisplayMonitors,
+        FillRect, GetMonitorInfoW, GetStockObject, HBITMAP, HDC, HGDIOBJ, HMONITOR, InvalidateRect,
+        MONITORINFOEXW, PAINTSTRUCT, SRCCOPY, SelectObject, StretchDIBits,
     },
     System::LibraryLoader::GetModuleHandleW,
     UI::WindowsAndMessaging::{
         CW_USEDEFAULT, CreateWindowExW, DefWindowProcW, DestroyWindow, DispatchMessageW,
         GetClientRect, IDC_ARROW, LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage,
         RegisterClassW, SWP_NOMOVE, SWP_NOSIZE, SetWindowDisplayAffinity, SetWindowPos,
-        SetWindowTextW, TranslateMessage, WM_DESTROY, WM_KEYDOWN, WM_PAINT, WM_QUIT, WNDCLASSW,
+        SetWindowTextW, TranslateMessage, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_PAINT, WM_QUIT,
+        WNDCLASSW,
         WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     },
 };
@@ -109,59 +112,142 @@ pub fn list_monitors() -> Result<()> {
     Ok(())
 }
 
+// The preview UI thread owns its GDI resources. Render into an off-screen
+// bitmap, then present once; never erase the visible frame between updates.
+thread_local! {
+    static BACK_BUFFER: RefCell<Option<BackBuffer>> = const { RefCell::new(None) };
+}
+
+struct BackBuffer {
+    dc: HDC,
+    bitmap: HBITMAP,
+    previous: HGDIOBJ,
+    width: i32,
+    height: i32,
+}
+
+impl BackBuffer {
+    fn new(screen: HDC, width: i32, height: i32) -> Option<Self> {
+        unsafe {
+            let dc = CreateCompatibleDC(screen);
+            if dc.is_null() {
+                return None;
+            }
+            let bitmap = CreateCompatibleBitmap(screen, width, height);
+            if bitmap.is_null() {
+                DeleteDC(dc);
+                return None;
+            }
+            let previous = SelectObject(dc, bitmap as _);
+            if previous.is_null() || previous as isize == -1 {
+                DeleteObject(bitmap as _);
+                DeleteDC(dc);
+                return None;
+            }
+            Some(Self {
+                dc,
+                bitmap,
+                previous,
+                width,
+                height,
+            })
+        }
+    }
+}
+
+impl Drop for BackBuffer {
+    fn drop(&mut self) {
+        unsafe {
+            SelectObject(self.dc, self.previous);
+            DeleteObject(self.bitmap as _);
+            DeleteDC(self.dc);
+        }
+    }
+}
+
+fn fit_frame(cw: i32, ch: i32, fw: i32, fh: i32) -> (i32, i32, i32, i32) {
+    let (dw, dh) = if (cw as i64 * fh as i64) <= (ch as i64 * fw as i64) {
+        (cw, ((cw as i64 * fh as i64 / fw as i64) as i32).max(1))
+    } else {
+        (((ch as i64 * fw as i64 / fh as i64) as i32).max(1), ch)
+    };
+    ((cw - dw) / 2, (ch - dh) / 2, dw, dh)
+}
+
+fn draw_frame(dc: HDC, rect: &RECT, frame: Option<&PreviewFrame>) {
+    unsafe { FillRect(dc, rect, GetStockObject(BLACK_BRUSH) as _) };
+    let Some(f) = frame.filter(|f| {
+        f.width > 0
+            && f.height > 0
+            && f.bgra.len() == f.width as usize * f.height as usize * 4
+    }) else {
+        return;
+    };
+    let fw = f.width as i32;
+    let fh = f.height as i32;
+    let (x, y, dw, dh) = fit_frame(rect.right, rect.bottom, fw, fh);
+    let mut bitmap = BITMAPINFO::default();
+    bitmap.bmiHeader.biSize =
+        size_of::<windows_sys::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
+    bitmap.bmiHeader.biWidth = fw;
+    bitmap.bmiHeader.biHeight = -fh;
+    bitmap.bmiHeader.biPlanes = 1;
+    bitmap.bmiHeader.biBitCount = 32;
+    bitmap.bmiHeader.biCompression = BI_RGB;
+    unsafe {
+        StretchDIBits(
+            dc,
+            x,
+            y,
+            dw,
+            dh,
+            0,
+            0,
+            fw,
+            fh,
+            f.bgra.as_ptr() as *const c_void,
+            &bitmap,
+            DIB_RGB_COLORS,
+            SRCCOPY,
+        );
+    }
+}
+
 unsafe extern "system" fn window_proc(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     match msg {
+        WM_ERASEBKGND => 1,
         WM_PAINT => {
             let mut paint = PAINTSTRUCT::default();
             let dc = unsafe { BeginPaint(hwnd, &mut paint) };
             let mut rect = RECT::default();
             unsafe { GetClientRect(hwnd, &mut rect) };
-            unsafe { FillRect(dc, &rect, GetStockObject(BLACK_BRUSH) as _) };
-            if let Some(slot) = FRAME.get()
-                && let Ok(frame) = slot.lock()
-                && let Some(f) = frame.as_ref()
-                && f.width > 0
-                && f.height > 0
-            {
-                let cw = (rect.right - rect.left).max(1);
-                let ch = (rect.bottom - rect.top).max(1);
-                let fw = f.width as i32;
-                let fh = f.height as i32;
-                let (dw, dh) = if (cw as i64 * fh as i64) <= (ch as i64 * fw as i64) {
-                    (cw, (cw as i64 * fh as i64 / fw as i64) as i32)
-                } else {
-                    ((ch as i64 * fw as i64 / fh as i64) as i32, ch)
-                };
-                let mut bitmap = BITMAPINFO::default();
-                bitmap.bmiHeader.biSize =
-                    size_of::<windows_sys::Win32::Graphics::Gdi::BITMAPINFOHEADER>() as u32;
-                bitmap.bmiHeader.biWidth = fw;
-                bitmap.bmiHeader.biHeight = -fh;
-                bitmap.bmiHeader.biPlanes = 1;
-                bitmap.bmiHeader.biBitCount = 32;
-                bitmap.bmiHeader.biCompression = BI_RGB;
-                unsafe {
-                    StretchDIBits(
-                        dc,
-                        (cw - dw) / 2,
-                        (ch - dh) / 2,
-                        dw,
-                        dh,
-                        0,
-                        0,
-                        fw,
-                        fh,
-                        f.rgba.as_ptr() as *const c_void,
-                        &bitmap,
-                        DIB_RGB_COLORS,
-                        SRCCOPY,
-                    );
-                }
+            let width = rect.right - rect.left;
+            let height = rect.bottom - rect.top;
+            if !dc.is_null() && width > 0 && height > 0 {
+                BACK_BUFFER.with(|slot| {
+                    let mut buffer = slot.borrow_mut();
+                    if buffer
+                        .as_ref()
+                        .is_none_or(|b| b.width != width || b.height != height)
+                    {
+                        *buffer = BackBuffer::new(dc, width, height);
+                    }
+                    if let Some(b) = buffer.as_ref() {
+                        let frame = FRAME.get().and_then(|slot| slot.lock().ok());
+                        draw_frame(b.dc, &rect, frame.as_deref().and_then(Option::as_ref));
+                        unsafe {
+                            BitBlt(dc, 0, 0, width, height, b.dc, 0, 0, SRCCOPY);
+                        }
+                    }
+                });
             }
             unsafe { EndPaint(hwnd, &paint) };
             0
         }
         WM_DESTROY => {
+            BACK_BUFFER.with(|slot| {
+                slot.borrow_mut().take();
+            });
             unsafe { PostQuitMessage(0) };
             0
         }
@@ -362,23 +448,16 @@ pub fn preview(
                 DispatchMessageW(&msg)
             };
         }
-        if let Some(mut frame) = session.as_ref().and_then(CaptureSession::take_latest) {
-            // Native Windows DIBs use BGRA, capture frames are RGBA.
-            for p in frame.rgba.as_chunks_mut::<4>().0 {
-                p.swap(0, 2);
-            }
+        if let Some(frame) = session.as_ref().and_then(CaptureSession::take_latest) {
             let mut guard = FRAME
                 .get()
                 .context("No frame buffer")?
                 .lock()
                 .map_err(|_| anyhow::anyhow!("Frame buffer unavailable"))?;
-            if let Some(mut old) = guard.replace(frame) {
-                for p in old.rgba.as_chunks_mut::<4>().0 {
-                    p.swap(0, 2);
-                }
-                if let Some(active) = &session {
-                    active.recycle(old);
-                }
+            if let Some(old) = guard.replace(frame)
+                && let Some(active) = &session
+            {
+                active.recycle(old);
             }
             drop(guard);
             unsafe { InvalidateRect(hwnd, ptr::null(), 0) };
@@ -423,6 +502,13 @@ pub fn preview(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn fitting_preserves_aspect_ratio() {
+        assert_eq!(fit_frame(1000, 600, 1920, 1080), (0, 19, 1000, 562));
+        assert_eq!(fit_frame(1000, 600, 1080, 1920), (331, 0, 337, 600));
+        assert_eq!(fit_frame(1, 1, 1920, 1080), (0, 0, 1, 1));
+    }
+
     #[test]
     fn captions_report_capture_source() {
         let m = Monitor {

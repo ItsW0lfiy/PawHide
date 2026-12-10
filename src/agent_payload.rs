@@ -60,10 +60,10 @@ fn prepare_at(path: &Path, expected: &[u8]) -> Result<()> {
         drop(file);
         // Publish the completed file without replacing a possibly mapped DLL.
         // Another PawHide helper may have published the same build first.
-        if let Err(error) = fs::hard_link(&temporary, path) {
-            if !verify(path, expected)? {
-                return Err(error).context("publishing native component");
-            }
+        if let Err(error) = fs::hard_link(&temporary, path)
+            && !verify(path, expected)?
+        {
+            return Err(error).context("publishing native component");
         }
         ensure!(
             verify(path, expected)?,

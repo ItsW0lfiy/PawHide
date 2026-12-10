@@ -38,8 +38,8 @@ use windows::{
 
 pub const TARGET_FPS: u64 = 60;
 pub struct PreviewFrame {
-    /// Straight-alpha RGBA pixels for native Windows preview.
-    pub rgba: Vec<u8>,
+    /// Top-down, tightly packed BGRA pixels for the Windows DIB preview.
+    pub bgra: Vec<u8>,
     pub width: u32,
     pub height: u32,
 }
@@ -117,7 +117,7 @@ impl CaptureSession {
         if let Ok(mut pool) = self.recycle.lock()
             && pool.len() < 3
         {
-            pool.push(frame.rgba);
+            pool.push(frame.bgra);
         }
     }
     pub fn counts(&self) -> (u64, u64, u64) {
@@ -300,20 +300,23 @@ fn capture_loop(
             }
         }
         let started = Instant::now();
-        if let Some(frame) = newest {
-            if !pacer.admit(
+        'submit: {
+            let Some(frame) = newest else {
+                break 'submit;
+            };
+                if !pacer.admit(
                 frame
                     .SystemRelativeTime()
                     .map_err(|e| e.to_string())?
                     .Duration,
             ) {
                 let _ = frame.Close();
-                continue;
+                break 'submit;
             }
             let content = frame.ContentSize().map_err(|e| e.to_string())?;
             if content.Width <= 0 || content.Height <= 0 {
                 let _ = frame.Close();
-                continue;
+                break 'submit;
             }
             if content != size {
                 frame.Close().map_err(|e| e.to_string())?;
@@ -323,7 +326,7 @@ fn capture_loop(
                     .Recreate(&winrt, DirectXPixelFormat::B8G8R8A8UIntNormalized, 3, size)
                     .map_err(|e| format!("Monitor resize: {e}"))?;
                 pipeline = None;
-                continue;
+                break 'submit;
             }
             let surface = frame
                 .Surface()
@@ -360,7 +363,7 @@ fn capture_loop(
                 && let Ok(mut pool) = buffers.lock()
                 && pool.len() < 3
             {
-                pool.push(old.rgba);
+                pool.push(old.bgra);
             }
             counters.processed.fetch_add(1, Ordering::Relaxed);
 
@@ -610,8 +613,11 @@ impl Readback {
         texture: &ID3D11Texture2D,
     ) -> windows::core::Result<()> {
         unsafe {
-            // If the GPU is still busy, drop an old preview rather than block capture.
-            self.pending.retain(|&slot| slot != self.next);
+            // Never overwrite an unread staging slot. Drop the incoming frame
+            // under GPU pressure and let the existing readbacks complete.
+            if self.pending.contains(&self.next) {
+                return Ok(());
+            }
             let source = if let Some(scaler) = &self.scaler {
                 scaler.scale(texture)?;
                 &scaler.output
@@ -667,18 +673,11 @@ impl Readback {
                     (mapped.pData as *const u8).add(y * mapped.RowPitch as usize),
                     width * 4,
                 );
-                for (input, output) in src
-                    .as_chunks::<4>()
-                    .0
-                    .iter()
-                    .zip(row.as_chunks_mut::<4>().0.iter_mut())
-                {
-                    output.copy_from_slice(&[input[2], input[1], input[0], 255]);
-                }
+                row.copy_from_slice(src);
             }
             ctx.Unmap(target, 0);
             Ok(Some(PreviewFrame {
-                rgba: pixels,
+                bgra: pixels,
                 width: width as u32,
                 height: height as u32,
             }))
@@ -781,11 +780,11 @@ mod tests {
                 thread::sleep(Duration::from_millis(1));
             };
             let elapsed = started.elapsed();
-            for pixel in frame.rgba.as_chunks::<4>().0 {
-                for (actual, expected) in pixel.iter().zip([171u8, 83, 31, 255]) {
+            for pixel in frame.bgra.as_chunks::<4>().0 {
+                for (actual, expected) in pixel.iter().zip([31u8, 83, 171, 255]) {
                     assert!(
                         actual.abs_diff(expected) <= 2,
-                        "RGB scaling changed color: {pixel:?}"
+                        "BGRA scaling changed color: {pixel:?}"
                     );
                 }
             }
