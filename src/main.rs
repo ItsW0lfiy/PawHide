@@ -431,8 +431,8 @@ fn run() -> Result<()> {
                 std::panic::set_hook(Box::new(|_| {}));
                 let handle = crate::parse_hwnd(&hwnd)?
                     .ok_or_else(|| anyhow::anyhow!("use a 0x window handle"))?;
-                let window = crate::platform::operation_window(handle, allow_shell)?
-                    .ok_or_else(|| {
+                let window =
+                    crate::platform::operation_window(handle, allow_shell)?.ok_or_else(|| {
                         anyhow::anyhow!("window disappeared or is not an eligible top-level window")
                     })?;
                 anyhow::ensure!(

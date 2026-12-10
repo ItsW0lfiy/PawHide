@@ -213,7 +213,12 @@ pub fn doctor(json_output: bool) -> Result<()> {
     let windows_available = discovered.is_ok();
     let log_path = config_path.with_file_name("auto.log");
     let problems: Vec<String> = [
-        (!agent_present).then(|| format!("Agent DLL missing: {}. From the source checkout, run cargo local-install.", dll.display())),
+        (!agent_present).then(|| {
+            format!(
+                "Agent DLL missing: {}. From the source checkout, run cargo local-install.",
+                dll.display()
+            )
+        }),
         configuration
             .as_ref()
             .err()

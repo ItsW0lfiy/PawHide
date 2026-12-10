@@ -299,11 +299,8 @@ fn scan(
             Duration::from_secs(3),
             &stopped,
         )
-        .and_then(|json| {
-            Ok(serde_json::from_str::<crate::explorer::Snapshot>(
-                &json,
-            )?)
-        }) {
+        .and_then(|json| Ok(serde_json::from_str::<crate::explorer::Snapshot>(&json)?))
+        {
             Ok(found) => {
                 DISCOVERY_FAILED.store(false, std::sync::atomic::Ordering::Relaxed);
                 Some(found)
