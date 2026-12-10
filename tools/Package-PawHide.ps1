@@ -16,7 +16,7 @@ $stage = Join-Path $dist 'portable'
 . (Join-Path $PSScriptRoot 'Resolve-NSIS.ps1')
 $nsis = Get-PawHideNsis -RepositoryRoot $root
 
-$executables = @('pawhide.exe', 'pawhide_agent.dll')
+$executables = @('pawhide.exe')
 foreach ($name in $executables) {
     if (-not (Test-Path -LiteralPath (Join-Path $release $name) -PathType Leaf)) {
         throw "Missing release artifact $name. Run cargo all from the PawHide repository root."
@@ -30,6 +30,7 @@ foreach ($name in $executables) {
     Copy-Item -LiteralPath (Join-Path $release $name) -Destination (Join-Path $stage $name)
 }
 Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination (Join-Path $stage 'README.md')
+Set-Content -LiteralPath (Join-Path $stage 'PawHide-embedded-agent.txt') -Value 'PawHide embedded native component v1' -Encoding Ascii
 New-Item -ItemType Directory -Path (Join-Path $stage 'docs'), (Join-Path $stage 'assets') -Force | Out-Null
 foreach ($name in @('CAPTURE_BOUNDARY.md', 'RELEASE_READINESS.md')) {
     Copy-Item -LiteralPath (Join-Path $root "docs\$name") -Destination (Join-Path $stage "docs\$name")
@@ -56,7 +57,8 @@ try {
     foreach ($name in $executables) {
         if ($entries -cnotcontains $name) { throw "Portable ZIP is missing $name" }
     }
-    if ($entries -cnotcontains 'README.md') { throw 'Portable ZIP is missing README.md' }
+    if ($entries -cnotcontains 'README.md' -or $entries -cnotcontains 'PawHide-embedded-agent.txt') { throw 'Portable ZIP is missing metadata' }
+    if ($entries -ccontains 'pawhide_agent.dll') { throw 'Unexpected standalone native component in the new portable ZIP' }
 } finally { $zip.Dispose() }
 
 $hash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash

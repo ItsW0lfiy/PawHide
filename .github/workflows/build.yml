@@ -20,9 +20,13 @@ jobs:
         shell: pwsh
         run: |
           $destination = Join-Path $env:RUNNER_TEMP 'PawHide-source-install'
-          .\tools\Install-PawHide.ps1 -Destination $destination
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'PawHide-fresh-user'
+          cargo install --path . --root $destination
+          if ($LASTEXITCODE -ne 0) { throw 'Cargo install failed.' }
+          $destination = Join-Path $destination 'bin'
+          if (Test-Path (Join-Path $destination 'pawhide_agent.dll')) { throw 'Cargo install must not require a separate DLL.' }
           $doctor = & (Join-Path $destination 'pawhide.exe') doctor --json | ConvertFrom-Json
-          if ($LASTEXITCODE -ne 0 -or -not $doctor.agent_present) { throw 'Source installation diagnostics failed.' }
+          if ($LASTEXITCODE -ne 0 -or -not $doctor.agent_present -or -not (Test-Path -LiteralPath $doctor.agent)) { throw 'Embedded native component diagnostics failed.' }
       - uses: actions/upload-artifact@v4
         with:
           name: PawHide-Windows-x64

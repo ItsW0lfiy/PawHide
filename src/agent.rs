@@ -3,12 +3,30 @@
 
 #[cfg(windows)]
 mod windows_agent {
-    use windows_sys::Win32::Foundation::GetLastError;
-    use windows_sys::Win32::System::Threading::GetCurrentProcessId;
-    use windows_sys::Win32::UI::WindowsAndMessaging::{
-        GA_ROOT, GetAncestor, GetPropW, GetWindowDisplayAffinity, GetWindowThreadProcessId,
-        IsWindow, RemovePropW, SetPropW, SetWindowDisplayAffinity,
-    };
+    // The native component is compiled directly by build.rs, without Cargo
+    // dependencies. These declarations match the documented Win32 ABI.
+    use std::ffi::c_void;
+    type Hwnd = *mut c_void;
+    type Handle = *mut c_void;
+    const GA_ROOT: u32 = 2;
+
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn GetLastError() -> u32;
+        fn GetCurrentProcessId() -> u32;
+    }
+
+    #[link(name = "user32")]
+    unsafe extern "system" {
+        fn IsWindow(hwnd: Hwnd) -> i32;
+        fn GetAncestor(hwnd: Hwnd, flags: u32) -> Hwnd;
+        fn GetWindowThreadProcessId(hwnd: Hwnd, pid: *mut u32) -> u32;
+        fn GetPropW(hwnd: Hwnd, name: *const u16) -> Handle;
+        fn SetPropW(hwnd: Hwnd, name: *const u16, value: Handle) -> i32;
+        fn RemovePropW(hwnd: Hwnd, name: *const u16) -> Handle;
+        fn GetWindowDisplayAffinity(hwnd: Hwnd, affinity: *mut u32) -> i32;
+        fn SetWindowDisplayAffinity(hwnd: Hwnd, affinity: u32) -> i32;
+    }
 
     pub const INVALID_WINDOW: u32 = 0xFFFF_FF01;
     pub const WRONG_PROCESS: u32 = 0xFFFF_FF02;
@@ -106,7 +124,7 @@ mod windows_agent {
     mod tests {
         use super::*;
         use windows_sys::Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DestroyWindow, GetWindowDisplayAffinity,
+            CreateWindowExW, DestroyWindow,
         };
 
         #[test]

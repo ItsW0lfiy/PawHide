@@ -9,22 +9,18 @@ PawHide is a native Rust command-line utility that excludes selected application
 Requires Windows 10 version 2004+ or Windows 11 (x64). Rust builds require the repository's nightly toolchain and Windows SDK. From this checkout:
 
 ~~~powershell
-cargo build --release --locked  # build the CLI and its companion DLL
-cargo local-install            # build and install both into the Cargo bin directory
-cargo all                      # run checks, tests, packaging, and NSIS installer fixtures
+cargo install --path .          # install the complete application
+cargo build --release           # build the self-contained executable
+cargo all                       # run checks, tests, packaging, and installer fixtures
 ~~~
 
-PawHide is a single Cargo package with a root `Cargo.toml`. Its source modules live in `src/`; the native DLL and optional development tool are separate targets of that same package. There is no multi-crate workspace.
+PawHide is a single Cargo package with a root `Cargo.toml`. Build-time compilation embeds the exact native capture component inside `pawhide.exe`. No companion DLL needs to be installed or manually copied. On demand, PawHide prepares and verifies its native component in `%LOCALAPPDATA%\PawHide\agent-cache` before use. Different builds have separate cache directories so mapped DLLs are not overwritten. If a target is using an older loaded component, close and reopen that application after upgrading.
 
-For a custom source installation directory, run `.\tools\Install-PawHide.ps1 -Destination 'D:\Tools\PawHide'`. The default is the Cargo bin directory (using CARGO_INSTALL_ROOT or CARGO_HOME when set). The source installer copies the matching pair, checks their hashes, preserves configuration, and rolls back a failed upgrade; it does not modify PATH or Cargo's package tracking. Stop AutoHide and close affected applications if the binaries are in use.
-
-`cargo install --path . --locked` is now valid at the repository root, but Cargo installs executables only, not the companion DLL. Do not use that command alone for a complete PawHide installation. Use `cargo local-install` instead. For a manually installed pair, remove both files after stopping AutoHide and disabling any startup registration; Cargo uninstall alone does not manage the DLL.
-
-**The two binaries that must ship together** are `pawhide.exe` and `pawhide_agent.dll` in the same folder. There is no `PawHideUI.exe` and no `cargo app` alias. The CLI executable works directly from PowerShell or Command Prompt. The portable ZIP and online-installer bootstrap are produced in `dist/` by `cargo all` after CI/installer tests succeed.
+The portable ZIP contains the self-contained executable, a format marker and documentation. `cargo all` also produces the online-installer bootstrap in `dist/`. Normal source installs are managed by Cargo. Before upgrading or uninstalling, stop AutoHide; disable startup registration before uninstalling. `cargo uninstall pawhide` removes the installed executable, not user data or the native-component cache. After closing PawHide and affected applications, the cache can safely be deleted; PawHide recreates it as needed.
 
 The online installer downloads the latest GitHub release ZIP and verifies its SHA-256 checksum. A GUI-era release is deliberately rejected by the new CLI installer; publish a matching CLI-only ZIP and checksum **only after testing and separately approving the release**. The old published release remains unchanged.
 
-The installer preserves `%LOCALAPPDATA%\PawHide\config.json`, logs, and saved rules. When upgrading a GUI-era installation it backs up and removes the obsolete GUI executable only after replacing the matching CLI and agent; a failed upgrade restores the older binaries.
+The installer preserves `%LOCALAPPDATA%\PawHide\config.json`, logs, and saved rules. When upgrading a GUI-era installation it backs up and removes obsolete components only after replacing the executable; a failed upgrade restores the older binaries.
 
 ## Discover commands and their optional arguments
 
@@ -125,7 +121,7 @@ pawhide config validate
 pawhide config preferences
 pawhide config set capture-cursor true
 pawhide config edit                           # Open config in Notepad
-pawhide doctor                                # Read-only installation diagnostics
+pawhide doctor                                # Installation diagnostics (no target changes)
 pawhide doctor --json                         # Diagnostics for scripts
 pawhide logs show --lines 60                  # Default 30; maximum 5000
 pawhide logs follow                           # Watch new monitor log entries
@@ -135,7 +131,7 @@ pawhide capture taskbar status                # Experimental taskbar affinity
 
 Folder automation uses verified Explorer folder paths; integration with a cooperating editor such as Wolfmark can use `pawhide folders notify 0xHWND FILE`. These rules do not magically identify every file opened in an arbitrary editor.
 
-`doctor` checks installation companions, configuration, monitor status, and window enumeration without injecting into other processes. `watch` displays a live terminal summary. The WGC preview, settings and FPS measurements are restored via CLI commands; the former graphical dashboard, icons and five-page navigation remain retired. Terminal output is designed for clear headings, tables, readable statuses and safe plain output when redirected.
+`doctor` verifies and prepares the embedded component, checks configuration, monitor status, and window enumeration without injecting into other processes. `watch` displays a live terminal summary. The WGC preview, settings and FPS measurements are restored via CLI commands; the former graphical dashboard, icons and five-page navigation remain retired. Terminal output is designed for clear headings, tables, readable statuses and safe plain output when redirected.
 
 ## Troubleshooting and release safety
 

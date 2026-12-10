@@ -198,8 +198,9 @@ pub fn list(
 /// A successful diagnostic does not imply that Discord's capture is secure.
 pub fn doctor(json_output: bool) -> Result<()> {
     let exe = std::env::current_exe()?;
-    let dll = exe.with_file_name("pawhide_agent.dll");
-    let agent_present = dll.is_file();
+    let dll = crate::agent_payload::cache_path()?;
+    let agent = crate::agent_payload::prepare();
+    let agent_present = agent.is_ok();
     let config_path = config::config_path()?;
     let configuration = config::load();
     let config_valid = configuration.is_ok();
@@ -213,12 +214,7 @@ pub fn doctor(json_output: bool) -> Result<()> {
     let windows_available = discovered.is_ok();
     let log_path = config_path.with_file_name("auto.log");
     let problems: Vec<String> = [
-        (!agent_present).then(|| {
-            format!(
-                "Agent DLL missing: {}. From the source checkout, run cargo local-install.",
-                dll.display()
-            )
-        }),
+        agent.as_ref().err().map(|error| format!("Native component cannot be prepared: {error:#}")),
         configuration
             .as_ref()
             .err()
@@ -266,7 +262,7 @@ pub fn doctor(json_output: bool) -> Result<()> {
     } else {
         display::header(
             "DIAGNOSTICS",
-            "Read-only checks; no protected application is modified",
+            "Checks the embedded native component; no target application is modified",
         );
         display::field(
             "Agent DLL",

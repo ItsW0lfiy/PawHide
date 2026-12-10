@@ -1,4 +1,3 @@
 [alias]
-# Development commands use the optional tool target, not a second package.
-all = "run --locked --features dev-tools --bin pawhide-xtask -- all"
-local-install = "run --locked --features dev-tools --bin pawhide-xtask -- install"
+# Development tooling; normal installation uses Cargo's built-in install.
+all = "run --features dev-tools --bin pawhide-xtask -- all"

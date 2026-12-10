@@ -50,22 +50,14 @@ fn powershell(root: &Path, script: &Path, label: &str) -> Result<(), String> {
 
 fn run() -> Result<(), String> {
     let mut arguments = env::args().skip(1);
-    let action = arguments.next();
-    if !matches!(action.as_deref(), Some("all" | "install")) || arguments.next().is_some() {
-        return Err("Usage: cargo all | cargo local-install".into());
+    if arguments.next().as_deref() != Some("all") || arguments.next().is_some() {
+        return Err("Usage: cargo all".into());
     }
     if !cfg!(windows) {
         return Err("PawHide requires Windows x64".into());
     }
 
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    if action.as_deref() == Some("install") {
-        return powershell(
-            &root,
-            &root.join("tools/Install-PawHide.ps1"),
-            "Build and install matching PawHide binaries",
-        );
-    }
 
     cargo(
         &root,
@@ -78,7 +70,6 @@ fn run() -> Result<(), String> {
             "clippy",
             "--all-targets",
             "--all-features",
-            "--locked",
             "--",
             "-D",
             "warnings",
@@ -87,12 +78,12 @@ fn run() -> Result<(), String> {
     )?;
     cargo(
         &root,
-        &["build", "--release", "--locked", "--target-dir", "target"],
-        "Build release CLI and capture agent",
+        &["build", "--release", "--target-dir", "target"],
+        "Build self-contained release CLI",
     )?;
     cargo(
         &root,
-        &["test", "--all-targets", "--all-features", "--locked"],
+        &["test", "--all-targets", "--all-features"],
         "Run Rust package tests",
     )?;
 

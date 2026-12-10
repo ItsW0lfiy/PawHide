@@ -4,13 +4,13 @@ This is a development-only migration. No v1.0 tag or public release is implied b
 
 ## Automated checks (must pass for this revision)
 
-- [ ] `cargo fmt --all --check` and `cargo clippy --all-targets --all-features --locked -- -D warnings`
+- [ ] `cargo fmt --all --check` and `cargo clippy --all-targets --all-features -- -D warnings`
 - [ ] Windows release build and complete Rust package tests
-- [ ] Root source build and source-install smoke test: matching CLI + DLL, `doctor --json` confirms the companion exists; root `cargo install --path .` builds the CLI but is not a complete installation
+- [ ] Root `cargo install --path .` smoke test in an isolated user directory: no standalone companion, `doctor --json` prepares and verifies the embedded component
 - [ ] `pawhide --help`, `pawhide list --help`, `pawhide auto --help`, `pawhide doctor --help`
 - [ ] AutoHide restart stop/start semantics and lock/event lifecycle on interactive Windows
-- [ ] CLI-only portable ZIP contains `pawhide.exe`, `pawhide_agent.dll`, README and docs, **not** the GUI
-- [ ] Installer fixtures: hash checks, ZIP traversal, missing agent, new-install rollback, CLI-only upgrade, legacy GUI retirement and failure rollback
+- [ ] CLI-only portable ZIP contains `pawhide.exe`, embedded-component format marker, README and docs, **not** a standalone DLL or GUI
+- [ ] Installer fixtures: hash checks, ZIP traversal, missing legacy agent, self-contained install and upgrade, new-install rollback, CLI-only upgrade, legacy GUI retirement and failure rollback
 - [ ] NSIS online bootstrap builds without publishing or modifying any release
 
 ## Real-world acceptance (required before publication)

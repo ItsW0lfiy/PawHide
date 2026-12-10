@@ -4,7 +4,7 @@ use dll_syringe::{
     Syringe,
     process::{OwnedProcess, Process},
 };
-use std::{ffi::c_void, path::PathBuf};
+use std::ffi::c_void;
 use windows_sys::Win32::{
     Foundation::{CloseHandle, HANDLE},
     System::Threading::{
@@ -209,15 +209,6 @@ pub fn unsupported_reason(exe: &str) -> Option<&'static str> {
     None
 }
 
-fn agent_path() -> Result<PathBuf> {
-    let path = std::env::current_exe()?.with_file_name("pawhide_agent.dll");
-    ensure!(
-        path.is_file(),
-        "pawhide_agent.dll is missing beside pawhide.exe; build from the repository root or run cargo local-install"
-    );
-    Ok(path)
-}
-
 pub fn automatic_original(hwnd: usize) -> Option<u32> {
     let name: Vec<u16> = crate::ownership::AUTO_PROPERTY
         .encode_utf16()
@@ -295,7 +286,7 @@ fn apply_owned_inner(
     );
     let syringe = Syringe::for_process(process);
     let agent = syringe
-        .find_or_inject(agent_path()?)
+        .find_or_inject(crate::agent_payload::prepare()?)
         .with_context(|| format!("could not load agent into {}; not protected", w.exe))?;
     let proc = unsafe {
         syringe.get_raw_procedure::<extern "system" fn(usize, u32, u32) -> u32>(

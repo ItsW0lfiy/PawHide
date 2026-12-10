@@ -9,8 +9,10 @@ param(
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$names = @('pawhide.exe', 'pawhide_agent.dll')
-$optionalEntries = @('README.md', 'docs/', 'docs/CAPTURE_BOUNDARY.md', 'docs/RELEASE_READINESS.md', 'assets/', 'assets/pawhide.png')
+$names = @('pawhide.exe')
+$embeddedMarker = 'PawHide-embedded-agent.txt'
+$legacyAgent = 'pawhide_agent.dll'
+$optionalEntries = @($embeddedMarker, $legacyAgent, 'README.md', 'docs/', 'docs/CAPTURE_BOUNDARY.md', 'docs/RELEASE_READINESS.md', 'assets/', 'assets/pawhide.png')
 $archiveName = 'PawHide-Windows-x64.zip'
 $preserveWork = $false
 $work = Join-Path ([IO.Path]::GetTempPath()) ('PawHideInstall-' + [guid]::NewGuid().ToString('N'))
@@ -51,6 +53,18 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
         }
         if ($seen.ContainsKey('pawhideui.exe')) { throw 'This release contains the retired GUI. A CLI-only release is required; the installation was not changed.' }
         foreach ($name in $names) { if (-not $seen.ContainsKey($name.ToLowerInvariant())) { throw "Missing component: $name" } }
+        $embedded = $seen.ContainsKey($embeddedMarker.ToLowerInvariant())
+        if ($embedded) {
+            if ($seen.ContainsKey($legacyAgent)) { throw 'Ambiguous native component packaging.' }
+            $markerStream = $zip.GetEntry($embeddedMarker).Open()
+            $reader = [IO.StreamReader]::new($markerStream)
+            try {
+                if ($reader.ReadToEnd().Trim() -cne 'PawHide embedded native component v1') { throw 'Invalid embedded component marker.' }
+            } finally { $reader.Dispose() }
+        } else {
+            if (-not $seen.ContainsKey($legacyAgent)) { throw 'Missing component: pawhide_agent.dll (legacy release)' }
+            $names += $legacyAgent
+        }
     } finally { $zip.Dispose() }
     Expand-Archive -LiteralPath $archive -DestinationPath $unpack
     & (Join-Path $PSScriptRoot 'maintenance.ps1') -Destination $Destination -ErrorFile $ErrorFile
@@ -61,10 +75,13 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
     New-Item -ItemType Directory -Force -Path $Destination | Out-Null
     $backup = Join-Path $work 'previous'
     New-Item -ItemType Directory -Path $backup | Out-Null
-    $legacyUI = Join-Path $Destination 'PawHideUI.exe'
-    $legacyUIBackup = Join-Path $backup 'PawHideUI.exe'
-    if (Test-Path -LiteralPath $legacyUI -PathType Leaf) {
-        Copy-Item -LiteralPath $legacyUI -Destination $legacyUIBackup
+    $retired = @('PawHideUI.exe')
+    if ($embedded) { $retired += $legacyAgent }
+    foreach ($name in $retired) {
+        $path = Join-Path $Destination $name
+        if (Test-Path -LiteralPath $path -PathType Leaf) {
+            Copy-Item -LiteralPath $path -Destination (Join-Path $backup $name)
+        }
     }
     $replaced = @()
     try {
@@ -74,10 +91,12 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
             $replaced += $name
             Copy-Item -LiteralPath (Join-Path $unpack $name) -Destination $target -Force
         }
-        # Retire the GUI only after the new CLI and agent were copied. Keep
-        # a backup until the whole upgrade has completed successfully.
-        if (Test-Path -LiteralPath $legacyUI -PathType Leaf) {
-            Remove-Item -LiteralPath $legacyUI -Force
+        # Retire obsolete components only after the replacement was copied.
+        foreach ($name in $retired) {
+            $path = Join-Path $Destination $name
+            if (Test-Path -LiteralPath $path -PathType Leaf) {
+                Remove-Item -LiteralPath $path -Force
+            }
         }
     } catch {
         $failure = $_
@@ -90,9 +109,12 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
                 elseif (Test-Path -LiteralPath $target) { Remove-Item -LiteralPath $target -Force }
             } catch { $rollbackErrors += "$name : $($_.Exception.Message)" }
         }
-        if (Test-Path -LiteralPath $legacyUIBackup -PathType Leaf) {
-            try { Copy-Item -LiteralPath $legacyUIBackup -Destination $legacyUI -Force }
-            catch { $rollbackErrors += "PawHideUI.exe : $($_.Exception.Message)" }
+        foreach ($name in $retired) {
+            $previous = Join-Path $backup $name
+            if (Test-Path -LiteralPath $previous -PathType Leaf) {
+                try { Copy-Item -LiteralPath $previous -Destination (Join-Path $Destination $name) -Force }
+                catch { $rollbackErrors += "$name : $($_.Exception.Message)" }
+            }
         }
         if ($rollbackErrors.Count -gt 0) {
             $preserveWork = $true

@@ -1,4 +1,6 @@
 #[cfg(windows)]
+mod agent_payload;
+#[cfg(windows)]
 mod auto;
 #[cfg(windows)]
 mod capture_native;
@@ -221,7 +223,7 @@ enum Command {
         #[command(subcommand)]
         command: CaptureCommand,
     },
-    /// Check installation, agent DLL, rules, monitor, and window discovery.
+    /// Check installation, embedded native component, rules, monitor, and window discovery.
     #[command(
         after_help = "Checks the local installation without injecting into any application.\nEXAMPLES:\n  pawhide doctor\n  pawhide doctor --json"
     )]

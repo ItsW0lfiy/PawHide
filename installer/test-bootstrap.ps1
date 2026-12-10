@@ -38,7 +38,9 @@ function New-Payload([string[]]$Names) {
     try {
         foreach ($name in $Names) {
             $writer = [IO.StreamWriter]::new($zip.CreateEntry($name).Open())
-            $writer.Write('controlled installer fixture'); $writer.Dispose()
+            if ($name -ceq 'PawHide-embedded-agent.txt') { $writer.Write('PawHide embedded native component v1') }
+            else { $writer.Write('controlled installer fixture') }
+            $writer.Dispose()
         }
     } finally { $zip.Dispose() }
 }
@@ -53,6 +55,11 @@ try {
     New-Payload $names
     Invoke-TestInstall 'fresh' $true
     foreach ($name in $names[0..1]) { if (-not (Test-Path -LiteralPath (Join-Path $testRoot "fresh/$name"))) { throw 'Incomplete install' } }
+    New-Payload @('pawhide.exe', 'PawHide-embedded-agent.txt', 'README.md')
+    Invoke-TestInstall 'embedded' $true
+    if (-not (Test-Path -LiteralPath (Join-Path $testRoot 'embedded/pawhide.exe'))) { throw 'Embedded install missing executable' }
+    if (Test-Path -LiteralPath (Join-Path $testRoot 'embedded/pawhide_agent.dll')) { throw 'Embedded install copied a standalone DLL' }
+    New-Payload $names
     $badHash = $true
     Invoke-TestInstall 'tampered' $false
     if (Test-Path -LiteralPath (Join-Path $testRoot 'tampered')) { throw 'Checksum failure wrote destination files' }
@@ -100,6 +107,12 @@ try {
         Invoke-TestInstall 'upgrade' $true
         if (Test-Path -LiteralPath (Join-Path $testRoot 'upgrade/PawHideUI.exe')) { throw 'Successful CLI upgrade left the retired GUI behind' }
         'PASS: successful CLI upgrade retires the GUI without touching user data.'
+        New-Payload @('pawhide.exe', 'PawHide-embedded-agent.txt', 'README.md')
+        # Restore a runnable fixture before the maintenance preflight.
+        Microsoft.PowerShell.Management\Copy-Item -LiteralPath $fixtureProgram -Destination (Join-Path $testRoot 'upgrade/pawhide.exe') -Force
+        Invoke-TestInstall 'upgrade' $true
+        if (Test-Path -LiteralPath (Join-Path $testRoot 'upgrade/pawhide_agent.dll')) { throw 'Embedded upgrade left the obsolete DLL behind' }
+        'PASS: embedded upgrade removes the old standalone DLL.'
     }
     $startupValue = ''
     $removedStartup = [Collections.Generic.List[string]]::new()
