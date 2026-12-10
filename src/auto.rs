@@ -1,6 +1,5 @@
-use crate::{AutoCommand, presentation as display};
+use crate::{AutoCommand, config, platform, presentation as display};
 use anyhow::{Context, Result, ensure};
-use pawhide_core::{config, platform};
 use std::{
     collections::HashMap,
     fs::OpenOptions,
@@ -25,7 +24,7 @@ use windows_sys::Win32::{
     },
 };
 
-const EVENT_NAME: &str = pawhide_core::monitor::STOP_EVENT;
+const EVENT_NAME: &str = crate::monitor::STOP_EVENT;
 static EVENTS: OnceLock<Mutex<Vec<usize>>> = OnceLock::new();
 static DISCOVERY_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
@@ -277,7 +276,7 @@ unsafe extern "system" fn win_event_callback(
 /// The long-running AutoHide monitor must never perform DLL injection in its
 /// own thread. A failing app can otherwise freeze monitoring and stop signals.
 pub(crate) fn protect_bounded(w: &platform::Window) -> Result<()> {
-    pawhide_core::helper::apply(w, true, false, || false)
+    crate::helper::apply(w, true, false, || false)
 }
 
 fn scan(
@@ -286,7 +285,7 @@ fn scan(
     log_failures: bool,
     stopped: impl Fn() -> bool,
 ) -> Result<usize> {
-    use pawhide_core::ownership::{RuleMatch, should_restore};
+    use crate::ownership::{RuleMatch, should_restore};
     let now = Instant::now();
     let mut failed = 0usize;
     let all = platform::windows()?;
@@ -295,16 +294,13 @@ fn scan(
     let snapshot = if cfg.folders.is_empty() {
         None
     } else {
-        match pawhide_core::helper::run(
+        match crate::helper::run(
             &["explorer-snapshot".into()],
             Duration::from_secs(3),
             &stopped,
         )
-        .and_then(|json| {
-            Ok(serde_json::from_str::<pawhide_core::explorer::Snapshot>(
-                &json,
-            )?)
-        }) {
+        .and_then(|json| Ok(serde_json::from_str::<crate::explorer::Snapshot>(&json)?))
+        {
             Ok(found) => {
                 DISCOVERY_FAILED.store(false, std::sync::atomic::Ordering::Relaxed);
                 Some(found)
@@ -340,7 +336,7 @@ fn scan(
                 let mut uncertain =
                     snapshot.incomplete || locations.uncertain || locations.paths.is_empty();
                 for path in &locations.paths {
-                    match pawhide_core::folders::match_directory(&cfg.folders, path) {
+                    match crate::folders::match_directory(&cfg.folders, path) {
                         Ok(Some(_)) => matched = true,
                         Ok(None) => {}
                         Err(_) => uncertain = true,
@@ -379,7 +375,7 @@ fn scan(
             continue;
         }
         retries.insert((w.hwnd, w.pid), now);
-        match pawhide_core::helper::apply(&w, protect, true, &stopped) {
+        match crate::helper::apply(&w, protect, true, &stopped) {
             Ok(()) => {
                 retries.remove(&(w.hwnd, w.pid));
                 if log_failures {

@@ -4,8 +4,9 @@ This is a development-only migration. No v1.0 tag or public release is implied b
 
 ## Automated checks (must pass for this revision)
 
-- [ ] `cargo fmt --all --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings`
-- [ ] Windows release build and complete Rust workspace tests
+- [ ] `cargo fmt --all --check` and `cargo clippy --all-targets --all-features --locked -- -D warnings`
+- [ ] Windows release build and complete Rust package tests
+- [ ] Root source build and source-install smoke test: matching CLI + DLL, `doctor --json` confirms the companion exists; root `cargo install --path .` builds the CLI but is not a complete installation
 - [ ] `pawhide --help`, `pawhide list --help`, `pawhide auto --help`, `pawhide doctor --help`
 - [ ] AutoHide restart stop/start semantics and lock/event lifecycle on interactive Windows
 - [ ] CLI-only portable ZIP contains `pawhide.exe`, `pawhide_agent.dll`, README and docs, **not** the GUI

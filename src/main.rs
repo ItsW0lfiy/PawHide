@@ -6,9 +6,23 @@ mod capture_native;
 mod capture_preview;
 #[cfg(windows)]
 mod commands;
+pub mod config;
+#[cfg(windows)]
+pub mod explorer;
+pub mod folders;
+#[cfg(windows)]
+pub mod helper;
+#[cfg(windows)]
+pub mod monitor;
+pub mod ownership;
+#[cfg(windows)]
+pub mod platform;
 mod presentation;
 #[cfg(windows)]
 mod startup;
+mod window_handle;
+
+pub use window_handle::parse_hwnd;
 
 use anyhow::Result;
 #[cfg(not(windows))]
@@ -415,10 +429,10 @@ fn run() -> Result<()> {
                 allow_shell,
             } => {
                 std::panic::set_hook(Box::new(|_| {}));
-                let handle = pawhide_core::parse_hwnd(&hwnd)?
+                let handle = crate::parse_hwnd(&hwnd)?
                     .ok_or_else(|| anyhow::anyhow!("use a 0x window handle"))?;
-                let window = pawhide_core::platform::operation_window(handle, allow_shell)?
-                    .ok_or_else(|| {
+                let window =
+                    crate::platform::operation_window(handle, allow_shell)?.ok_or_else(|| {
                         anyhow::anyhow!("window disappeared or is not an eligible top-level window")
                     })?;
                 anyhow::ensure!(
@@ -426,7 +440,7 @@ fn run() -> Result<()> {
                     "window owner changed; stale target rejected"
                 );
                 anyhow::ensure!(
-                    pawhide_core::platform::apply_owned(&window, protect, allow_shell, automatic)?,
+                    crate::platform::apply_owned(&window, protect, allow_shell, automatic)?,
                     "affinity readback unavailable"
                 );
                 Ok(())
@@ -434,7 +448,7 @@ fn run() -> Result<()> {
             ExplorerSnapshot => {
                 println!(
                     "{}",
-                    serde_json::to_string(&pawhide_core::explorer::open_folder_windows()?)?
+                    serde_json::to_string(&crate::explorer::open_folder_windows()?)?
                 );
                 Ok(())
             }

@@ -19,7 +19,7 @@ $nsis = Get-PawHideNsis -RepositoryRoot $root
 $executables = @('pawhide.exe', 'pawhide_agent.dll')
 foreach ($name in $executables) {
     if (-not (Test-Path -LiteralPath (Join-Path $release $name) -PathType Leaf)) {
-        throw "Missing release artifact $name. Run cargo all from the PawHide workspace."
+        throw "Missing release artifact $name. Run cargo all from the PawHide repository root."
     }
 }
 New-Item -ItemType Directory -Path $dist -Force | Out-Null

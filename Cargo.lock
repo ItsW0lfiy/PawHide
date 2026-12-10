@@ -475,37 +475,14 @@ version = "0.3.3"
 dependencies = [
  "anyhow",
  "clap",
- "pawhide-core",
- "serde",
- "serde_json",
- "windows",
- "windows-sys",
- "winres",
-]
-
-[[package]]
-name = "pawhide-agent"
-version = "0.3.3"
-dependencies = [
- "windows-sys",
-]
-
-[[package]]
-name = "pawhide-core"
-version = "0.3.3"
-dependencies = [
- "anyhow",
  "dll-syringe",
  "serde",
  "serde_json",
  "url",
  "windows",
  "windows-sys",
+ "winres",
 ]
-
-[[package]]
-name = "pawhide-xtask"
-version = "0.3.3"
 
 [[package]]
 name = "percent-encoding"

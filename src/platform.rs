@@ -185,7 +185,7 @@ pub fn is_explorer_folder(w: &Window) -> bool {
 
 pub fn can_protect_window(w: &Window) -> bool {
     // The GUI delegates injection to pawhide.exe, so its own window IS eligible.
-    // apply_window still rejects injecting into the calling process itself.
+    // apply_owned still rejects injecting into the calling process itself.
     if unsupported_reason(&w.exe).is_some() {
         return false;
     }
@@ -213,15 +213,9 @@ fn agent_path() -> Result<PathBuf> {
     let path = std::env::current_exe()?.with_file_name("pawhide_agent.dll");
     ensure!(
         path.is_file(),
-        "pawhide_agent.dll is missing beside pawhide.exe; build the complete workspace"
+        "pawhide_agent.dll is missing beside pawhide.exe; build from the repository root or run cargo local-install"
     );
     Ok(path)
-}
-
-/// Returns true if the OS-reported affinity was successfully read back.
-/// A successful injector call without readback is never called verified.
-pub fn apply_window(w: &Window, protect: bool, allow_shell: bool) -> Result<bool> {
-    apply_owned(w, protect, allow_shell, false)
 }
 
 pub fn automatic_original(hwnd: usize) -> Option<u32> {
@@ -351,21 +345,6 @@ fn apply_owned_inner(
         Some(a) => bail!("affinity mismatch (requested 0x{expected:X}, received 0x{a:X})"),
         None => Ok(false),
     }
-}
-
-/// Hide non-interactive Windows infrastructure from the GUI's *default* list.
-/// The CLI and an explicit "Show system windows" option still expose them.
-pub fn is_background_ui_window(w: &Window) -> bool {
-    const INTERNAL: &[&str] = &[
-        "textinputhost.exe",
-        "applicationframehost.exe",
-        "shellexperiencehost.exe",
-        "searchhost.exe",
-        "startmenuexperiencehost.exe",
-        "lockapp.exe",
-        "superhuman.webui.exe",
-    ];
-    INTERNAL.iter().any(|n| w.exe.eq_ignore_ascii_case(n))
 }
 
 /// Capture-only experiment: identify *only* Windows taskbar top-level windows.

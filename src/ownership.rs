@@ -1,6 +1,5 @@
 //! Capture ownership policy. HWND properties live with the window, not its PID.
 pub const AUTO_PROPERTY: &str = "PawHide.AutoAffinity.v1";
-pub const MANUAL_PROPERTY: &str = "PawHide.ManualAffinity.v1";
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum RuleMatch {

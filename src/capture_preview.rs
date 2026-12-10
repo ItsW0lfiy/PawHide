@@ -2,10 +2,9 @@
 #![cfg(windows)]
 use crate::{
     capture_native::{CaptureSession, PreviewFrame, TARGET_FPS},
-    presentation as display,
+    config, presentation as display,
 };
 use anyhow::{Context, Result, bail, ensure};
-use pawhide_core::config;
 use std::{
     ffi::c_void,
     mem::size_of,

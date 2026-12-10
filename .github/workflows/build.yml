@@ -16,6 +16,13 @@ jobs:
           components: rustfmt, clippy
       - name: Validate, release-build and package with Cargo
         run: cargo all
+      - name: Verify source installation
+        shell: pwsh
+        run: |
+          $destination = Join-Path $env:RUNNER_TEMP 'PawHide-source-install'
+          .\tools\Install-PawHide.ps1 -Destination $destination
+          $doctor = & (Join-Path $destination 'pawhide.exe') doctor --json | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0 -or -not $doctor.agent_present) { throw 'Source installation diagnostics failed.' }
       - uses: actions/upload-artifact@v4
         with:
           name: PawHide-Windows-x64
