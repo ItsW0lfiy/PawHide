@@ -304,7 +304,7 @@ fn capture_loop(
             let Some(frame) = newest else {
                 break 'submit;
             };
-                if !pacer.admit(
+            if !pacer.admit(
                 frame
                     .SystemRelativeTime()
                     .map_err(|e| e.to_string())?

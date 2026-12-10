@@ -28,8 +28,7 @@ use windows_sys::Win32::{
         GetClientRect, IDC_ARROW, LoadCursorW, MSG, PM_REMOVE, PeekMessageW, PostQuitMessage,
         RegisterClassW, SWP_NOMOVE, SWP_NOSIZE, SetWindowDisplayAffinity, SetWindowPos,
         SetWindowTextW, TranslateMessage, WM_DESTROY, WM_ERASEBKGND, WM_KEYDOWN, WM_PAINT, WM_QUIT,
-        WNDCLASSW,
-        WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+        WNDCLASSW, WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
     },
 };
 const EXCLUDED: u32 = 0x11;
@@ -177,9 +176,7 @@ fn fit_frame(cw: i32, ch: i32, fw: i32, fh: i32) -> (i32, i32, i32, i32) {
 fn draw_frame(dc: HDC, rect: &RECT, frame: Option<&PreviewFrame>) {
     unsafe { FillRect(dc, rect, GetStockObject(BLACK_BRUSH) as _) };
     let Some(f) = frame.filter(|f| {
-        f.width > 0
-            && f.height > 0
-            && f.bgra.len() == f.width as usize * f.height as usize * 4
+        f.width > 0 && f.height > 0 && f.bgra.len() == f.width as usize * f.height as usize * 4
     }) else {
         return;
     };
