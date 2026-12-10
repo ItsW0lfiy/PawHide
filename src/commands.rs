@@ -214,7 +214,10 @@ pub fn doctor(json_output: bool) -> Result<()> {
     let windows_available = discovered.is_ok();
     let log_path = config_path.with_file_name("auto.log");
     let problems: Vec<String> = [
-        agent.as_ref().err().map(|error| format!("Native component cannot be prepared: {error:#}")),
+        agent
+            .as_ref()
+            .err()
+            .map(|error| format!("Native component cannot be prepared: {error:#}")),
         configuration
             .as_ref()
             .err()

@@ -43,7 +43,9 @@ fn prepare_at(path: &Path, expected: &[u8]) -> Result<()> {
     if verify(path, expected)? {
         return Ok(());
     }
-    let dir = path.parent().context("missing native component cache directory")?;
+    let dir = path
+        .parent()
+        .context("missing native component cache directory")?;
     fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let nonce = SystemTime::now().duration_since(UNIX_EPOCH)?.as_nanos();
     let temporary = dir.join(format!("agent-{}-{nonce}.tmp", std::process::id()));
@@ -63,7 +65,10 @@ fn prepare_at(path: &Path, expected: &[u8]) -> Result<()> {
                 return Err(error).context("publishing native component");
             }
         }
-        ensure!(verify(path, expected)?, "native component was not published");
+        ensure!(
+            verify(path, expected)?,
+            "native component was not published"
+        );
         Ok(())
     })();
     let _ = fs::remove_file(&temporary);

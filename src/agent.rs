@@ -123,9 +123,7 @@ mod windows_agent {
     #[cfg(test)]
     mod tests {
         use super::*;
-        use windows_sys::Win32::UI::WindowsAndMessaging::{
-            CreateWindowExW, DestroyWindow,
-        };
+        use windows_sys::Win32::UI::WindowsAndMessaging::{CreateWindowExW, DestroyWindow};
 
         #[test]
         #[ignore = "requires an interactive Windows compositor"]
