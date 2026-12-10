@@ -1,3 +1,4 @@
 [alias]
-# Validate, test and package the CLI and capture agent. Does not rewrite source files.
-all = "run --locked -p pawhide-xtask -- all"
+# Development commands use the optional tool target, not a second package.
+all = "run --locked --features dev-tools --bin pawhide-xtask -- all"
+local-install = "run --locked --features dev-tools --bin pawhide-xtask -- install"

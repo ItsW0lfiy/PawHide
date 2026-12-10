@@ -1,11 +1,58 @@
-[workspace]
-resolver = "2"
-members = ["core", "cli", "agent", "xtask"]
-# The CLI and capture agent are the only shipped application components.
-default-members = ["core", "cli", "agent"]
-
-[workspace.package]
+[package]
+name = "pawhide"
 version = "0.3.3"
 edition = "2024"
 license = "MIT"
 rust-version = "1.88"
+build = "build.rs"
+default-run = "pawhide"
+autobins = false
+
+[features]
+# Development tooling is not installed with the normal CLI.
+dev-tools = []
+
+[[bin]]
+name = "pawhide"
+path = "src/main.rs"
+
+[lib]
+name = "pawhide_agent"
+path = "src/agent.rs"
+crate-type = ["cdylib"]
+
+[[bin]]
+name = "pawhide-xtask"
+path = "tools/xtask.rs"
+required-features = ["dev-tools"]
+
+[dependencies]
+anyhow = "1.0"
+clap = { version = "4.5", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+url = "2.5"
+
+[target.'cfg(windows)'.dependencies]
+dll-syringe = { version = "=0.18.2", default-features = false, features = ["syringe", "rpc-raw"] }
+windows-sys = { version = "0.61.2", features = [
+  "Win32_Foundation",
+  "Win32_Graphics_Gdi",
+  "Win32_System_LibraryLoader",
+  "Win32_System_Threading",
+  "Win32_Security",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Accessibility",
+] }
+windows = { version = "=0.62.2", features = [
+  "Foundation", "Graphics", "Graphics_Capture", "Graphics_DirectX",
+  "Graphics_DirectX_Direct3D11", "Win32_Foundation", "Win32_Graphics_Gdi",
+  "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11",
+  "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common",
+  "Win32_System_WinRT", "Win32_System_WinRT_Direct3D11",
+  "Win32_System_WinRT_Graphics_Capture",
+  "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_UI_Shell",
+] }
+
+[target.'cfg(windows)'.build-dependencies]
+winres = "0.1"

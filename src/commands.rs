@@ -1,12 +1,10 @@
 use crate::{
     CaptureCommand, ConfigCommand, FolderCommand, LogsCommand, PreferenceKey, TaskbarCommand,
-    WindowFilter, presentation as display,
+    WindowFilter, config, folders,
+    platform::{self, EXCLUDED, Window},
+    presentation as display,
 };
 use anyhow::{Context, Result, bail, ensure};
-use pawhide_core::{
-    config, folders,
-    platform::{self, EXCLUDED, Window},
-};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -209,13 +207,13 @@ pub fn doctor(json_output: bool) -> Result<()> {
         .as_ref()
         .map(|cfg| cfg.applications.len() + cfg.folders.len())
         .unwrap_or(0);
-    let monitor_running = pawhide_core::monitor::running();
+    let monitor_running = crate::monitor::running();
     let discovered = platform::windows();
     let window_count = discovered.as_ref().map(Vec::len).unwrap_or(0);
     let windows_available = discovered.is_ok();
     let log_path = config_path.with_file_name("auto.log");
     let problems: Vec<String> = [
-        (!agent_present).then(|| format!("Agent DLL missing: {}", dll.display())),
+        (!agent_present).then(|| format!("Agent DLL missing: {}. From the source checkout, run cargo local-install.", dll.display())),
         configuration
             .as_ref()
             .err()
@@ -342,7 +340,7 @@ pub fn watch(interval: u64) -> Result<()> {
             "LIVE STATUS",
             &format!(
                 "AutoHide: {} | Refresh: {interval}s | Ctrl+C to stop",
-                if pawhide_core::monitor::running() {
+                if crate::monitor::running() {
                     "Running"
                 } else {
                     "Stopped"
@@ -382,7 +380,7 @@ pub fn change(
         "Windows affinity will be checked after each operation",
     );
     for w in &chosen {
-        match pawhide_core::helper::apply_shell(w, protect, false, allow_shell, || false) {
+        match crate::helper::apply_shell(w, protect, false, allow_shell, || false) {
             Ok(()) => {
                 success += 1;
                 display::success(&format!(
@@ -569,7 +567,7 @@ pub fn folders(command: FolderCommand) -> Result<()> {
             }
         }
         FolderCommand::Notify { hwnd, path } => {
-            let handle = pawhide_core::parse_hwnd(&hwnd)?.context("use 0x... HWND")?;
+            let handle = crate::parse_hwnd(&hwnd)?.context("use 0x... HWND")?;
             let cfg = config::load()?;
             if let Some(folder) = folders::match_document(&cfg.folders, &path)? {
                 let window = platform::resolve(&hwnd)?
@@ -769,7 +767,7 @@ pub fn capture(command: CaptureCommand) -> Result<()> {
                             passed += 1;
                             continue;
                         }
-                        match pawhide_core::helper::apply_shell(bar, hide, false, true, || false)
+                        match crate::helper::apply_shell(bar, hide, false, true, || false)
                             .map(|()| true)
                         {
                             Ok(true) => {

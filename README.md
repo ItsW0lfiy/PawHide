@@ -9,9 +9,16 @@ PawHide is a native Rust command-line utility that excludes selected application
 Requires Windows 10 version 2004+ or Windows 11 (x64). Rust builds require the repository's nightly toolchain and Windows SDK. From this checkout:
 
 ~~~powershell
-cargo build --release --locked
-cargo all   # run checks, tests, packaging, and NSIS installer fixtures
+cargo build --release --locked  # build the CLI and its companion DLL
+cargo local-install            # build and install both into the Cargo bin directory
+cargo all                      # run checks, tests, packaging, and NSIS installer fixtures
 ~~~
+
+PawHide is a single Cargo package with a root `Cargo.toml`. Its source modules live in `src/`; the native DLL and optional development tool are separate targets of that same package. There is no multi-crate workspace.
+
+For a custom source installation directory, run `.\tools\Install-PawHide.ps1 -Destination 'D:\Tools\PawHide'`. The default is the Cargo bin directory (using CARGO_INSTALL_ROOT or CARGO_HOME when set). The source installer copies the matching pair, checks their hashes, preserves configuration, and rolls back a failed upgrade; it does not modify PATH or Cargo's package tracking. Stop AutoHide and close affected applications if the binaries are in use.
+
+`cargo install --path . --locked` is now valid at the repository root, but Cargo installs executables only, not the companion DLL. Do not use that command alone for a complete PawHide installation. Use `cargo local-install` instead. For a manually installed pair, remove both files after stopping AutoHide and disabling any startup registration; Cargo uninstall alone does not manage the DLL.
 
 **The two binaries that must ship together** are `pawhide.exe` and `pawhide_agent.dll` in the same folder. There is no `PawHideUI.exe` and no `cargo app` alias. The CLI executable works directly from PowerShell or Command Prompt. The portable ZIP and online-installer bootstrap are produced in `dist/` by `cargo all` after CI/installer tests succeed.
 

@@ -1,17 +1,4 @@
-//! Reusable, Windows-focused PawHide functionality shared by CLI and GUI.
-//! Capture exclusion is best-effort, NOT a security boundary against all capture methods.
-pub mod config;
-#[cfg(windows)]
-pub mod explorer;
-pub mod folders;
-#[cfg(windows)]
-pub mod helper;
-#[cfg(windows)]
-pub mod monitor;
-pub mod ownership;
-#[cfg(windows)]
-pub mod platform;
-
+//! Parse explicit window-handle arguments without treating application names as handles.
 use anyhow::{Result, ensure};
 
 /// Only a literal hexadecimal `0x...` is interpreted as a window handle.
